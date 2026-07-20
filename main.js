@@ -19,7 +19,6 @@ const DEFAULT_SETTINGS = {
   trimChar: "-", // strip this char from both ends of the result ("" disables)
   addAliases: true, // also write the original title to the "aliases" list
   keepPreviousAliases: true, // on rename, keep prior titles as aliases (vs. replace with just the new one)
-  newNoteFolder: "", // vault-relative folder for new notes ("" = vault root)
 };
 
 function escapeRegex(s) {
@@ -210,14 +209,10 @@ module.exports = class TidyTitles extends Plugin {
   // ---- commands ----
   async createNote(title) {
     const slug = this.slugify(title);
-    const folder = (this.settings.newNoteFolder || "").replace(/^\/+|\/+$/g, "");
-    if (folder && !this.app.vault.getAbstractFileByPath(folder)) {
-      try {
-        await this.app.vault.createFolder(folder);
-      } catch (e) {
-        /* may already exist */
-      }
-    }
+    // honor Obsidian's "Default location for new notes" setting
+    const active = this.app.workspace.getActiveFile();
+    const parent = this.app.fileManager.getNewFileParent(active ? active.path : "");
+    const folder = parent && !parent.isRoot() ? parent.path : "";
     const path = this.uniqueNotePath(folder, slug);
     const file = await this.app.vault.create(path, "");
     await this.app.fileManager.processFrontMatter(file, (fm) => {
@@ -482,16 +477,6 @@ class TidyTitlesSettingTab extends PluginSettingTab {
             this.plugin.settings.keepPreviousAliases = v;
             await this.plugin.saveSettings();
           })
-      );
-
-    new Setting(containerEl)
-      .setName("New note folder")
-      .setDesc("Vault-relative folder for new notes (blank = vault root).")
-      .addText((t) =>
-        t.setValue(this.plugin.settings.newNoteFolder).onChange(async (v) => {
-          this.plugin.settings.newNoteFolder = v;
-          await this.plugin.saveSettings();
-        })
       );
 
     this.previewEl = containerEl.createEl("p");
