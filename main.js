@@ -80,25 +80,14 @@ module.exports = class TidyTitles extends Plugin {
     // right-click a note (file explorer, tab, or in the editor) to retitle it
     const addRetitleItem = (menu, file) => {
       if (!(file instanceof TFile) || file.extension !== "md") return;
+      // setSection("action") groups it with Obsidian's own "Rename…" entry
       menu.addItem((item) =>
         item
           .setTitle("Rename note title…")
+          .setSection("action")
           .setIcon("pencil")
           .onClick(() => this.openRetitleModal(file))
       );
-      // Obsidian's menu API has no "insert before" for core items, so nudge our
-      // freshly-added item to sit just above the native "Rename…". Guarded: if
-      // the internals ever change, it just stays where addItem put it.
-      try {
-        const items = menu.items;
-        const ours = items.pop();
-        const idx = items.findIndex(
-          (i) => i && i.dom && /^Rename/.test((i.dom.textContent || "").trim())
-        );
-        items.splice(idx >= 0 ? idx : items.length, 0, ours);
-      } catch (e) {
-        /* leave at default position */
-      }
     };
     this.registerEvent(
       this.app.workspace.on("file-menu", (menu, file) =>
@@ -169,7 +158,7 @@ module.exports = class TidyTitles extends Plugin {
     // manual renames of existing notes.
     let content = "";
     try {
-      content = await this.app.vault.read(file);
+      content = await this.app.vault.cachedRead(file);
     } catch (e) {
       return;
     }
@@ -326,15 +315,14 @@ class TitleModal extends Modal {
     const { contentEl } = this;
     contentEl.createEl("h3", { text: this.heading });
 
-    const input = contentEl.createEl("input", { type: "text" });
-    input.style.width = "100%";
+    const input = contentEl.createEl("input", {
+      type: "text",
+      cls: "tidy-title-input",
+    });
     input.placeholder = "e.g. This is my Node";
     input.value = this.value;
 
-    const preview = contentEl.createEl("div");
-    preview.style.marginTop = "0.5em";
-    preview.style.opacity = "0.7";
-    preview.style.fontFamily = "var(--font-monospace)";
+    const preview = contentEl.createEl("div", { cls: "tidy-title-preview" });
 
     const update = () => {
       this.value = input.value;
@@ -349,11 +337,13 @@ class TitleModal extends Modal {
       }
     });
 
-    const btn = contentEl.createEl("button", { text: this.cta });
-    btn.style.marginTop = "0.75em";
+    const btn = contentEl.createEl("button", {
+      text: this.cta,
+      cls: "tidy-title-submit",
+    });
     btn.addEventListener("click", () => this.submit());
 
-    window.setTimeout(() => {
+    this.focusTimer = window.setTimeout(() => {
       input.focus();
       input.select();
       update();
@@ -371,6 +361,7 @@ class TitleModal extends Modal {
   }
 
   onClose() {
+    window.clearTimeout(this.focusTimer);
     this.contentEl.empty();
   }
 }
@@ -479,9 +470,7 @@ class TidyTitlesSettingTab extends PluginSettingTab {
           })
       );
 
-    this.previewEl = containerEl.createEl("p");
-    this.previewEl.style.opacity = "0.7";
-    this.previewEl.style.fontFamily = "var(--font-monospace)";
+    this.previewEl = containerEl.createEl("p", { cls: "tidy-settings-preview" });
     this.refreshPreview();
   }
 

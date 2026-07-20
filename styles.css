@@ -1,0 +1,18 @@
+.tidy-title-input {
+  width: 100%;
+}
+
+.tidy-title-preview {
+  margin-top: 0.5em;
+  opacity: 0.7;
+  font-family: var(--font-monospace);
+}
+
+.tidy-title-submit {
+  margin-top: 0.75em;
+}
+
+.tidy-settings-preview {
+  opacity: 0.7;
+  font-family: var(--font-monospace);
+}
