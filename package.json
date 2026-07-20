@@ -1,0 +1,21 @@
+{
+  "name": "tidy-titles",
+  "version": "1.0.0",
+  "description": "Create a note from a typed title: slugify the filename and store the original title in frontmatter.",
+  "main": "main.js",
+  "scripts": {
+    "lint": "eslint main.js"
+  },
+  "keywords": [
+    "obsidian",
+    "plugin"
+  ],
+  "author": "Magnus",
+  "license": "MIT",
+  "devDependencies": {
+    "@typescript-eslint/eslint-plugin": "^7.18.0",
+    "@typescript-eslint/parser": "^7.18.0",
+    "eslint": "^8.57.1",
+    "typescript": "^5.4.5"
+  }
+}
