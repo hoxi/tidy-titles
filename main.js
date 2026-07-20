@@ -18,6 +18,7 @@ const DEFAULT_SETTINGS = {
   replacement: "-", // what each match becomes
   trimChar: "-", // strip this char from both ends of the result ("" disables)
   addAliases: true, // also write the original title to the "aliases" list
+  keepPreviousAliases: true, // on rename, keep prior titles as aliases (vs. replace with just the new one)
   newNoteFolder: "", // vault-relative folder for new notes ("" = vault root)
 };
 
@@ -72,21 +73,31 @@ module.exports = class TidyTitles extends Plugin {
         const file = this.app.workspace.getActiveFile();
         if (!file || !(file instanceof TFile) || file.extension !== "md")
           return false;
-        if (!checking) {
-          const cache = this.app.metadataCache.getFileCache(file);
-          const current =
-            (cache && cache.frontmatter && cache.frontmatter.title) ||
-            file.basename;
-          new TitleModal(
-            this.app,
-            this,
-            (title) => this.retitleNote(file, title),
-            { initial: String(current), heading: "Rename note title", cta: "Rename" }
-          ).open();
-        }
+        if (!checking) this.openRetitleModal(file);
         return true;
       },
     });
+
+    // right-click a note (file explorer, tab, or in the editor) to retitle it
+    const addRetitleItem = (menu, file) => {
+      if (!(file instanceof TFile) || file.extension !== "md") return;
+      menu.addItem((item) =>
+        item
+          .setTitle("Rename note title")
+          .setIcon("pencil")
+          .onClick(() => this.openRetitleModal(file))
+      );
+    };
+    this.registerEvent(
+      this.app.workspace.on("file-menu", (menu, file) =>
+        addRetitleItem(menu, file)
+      )
+    );
+    this.registerEvent(
+      this.app.workspace.on("editor-menu", (menu, editor, view) =>
+        addRetitleItem(menu, view && view.file)
+      )
+    );
 
     this.addCommand({
       id: "rename-current-folder",
@@ -219,18 +230,35 @@ module.exports = class TidyTitles extends Plugin {
     new Notice(`Tidy Titles: renamed → ${path}`);
   }
 
+  // open the title modal for an existing note, prefilled with its current title
+  openRetitleModal(file) {
+    const cache = this.app.metadataCache.getFileCache(file);
+    const current =
+      (cache && cache.frontmatter && cache.frontmatter.title) || file.basename;
+    new TitleModal(this.app, this, (title) => this.retitleNote(file, title), {
+      initial: String(current),
+      heading: "Rename note title",
+      cta: "Rename",
+    }).open();
+  }
+
   // set a new human title on an existing note: write frontmatter and re-slugify the filename
   async retitleNote(file, title) {
     await this.app.fileManager.processFrontMatter(file, (fm) => {
       fm.title = title;
       if (this.settings.addAliases) {
-        const prev = Array.isArray(fm.aliases)
-          ? fm.aliases
-          : fm.aliases
-          ? [fm.aliases]
-          : [];
-        if (!prev.includes(title)) prev.unshift(title);
-        fm.aliases = prev;
+        if (this.settings.keepPreviousAliases) {
+          // keep any existing aliases (manual or from earlier renames), add the new title
+          const prev = Array.isArray(fm.aliases)
+            ? fm.aliases
+            : fm.aliases
+            ? [fm.aliases]
+            : [];
+          if (!prev.includes(title)) prev.unshift(title);
+          fm.aliases = prev;
+        } else {
+          fm.aliases = [title];
+        }
       }
     });
 
@@ -427,6 +455,20 @@ class TidyTitlesSettingTab extends PluginSettingTab {
           this.plugin.settings.addAliases = v;
           await this.plugin.saveSettings();
         })
+      );
+
+    new Setting(containerEl)
+      .setName("Keep previous aliases on rename")
+      .setDesc(
+        "When you rename a note's title, keep earlier titles in the 'aliases' list so old links still resolve. Turn off to replace aliases with just the new title (tidier, but breaks links that used the old title). Only applies when 'Add aliases' is on."
+      )
+      .addToggle((t) =>
+        t
+          .setValue(this.plugin.settings.keepPreviousAliases)
+          .onChange(async (v) => {
+            this.plugin.settings.keepPreviousAliases = v;
+            await this.plugin.saveSettings();
+          })
       );
 
     new Setting(containerEl)
