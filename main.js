@@ -83,10 +83,23 @@ module.exports = class TidyTitles extends Plugin {
       if (!(file instanceof TFile) || file.extension !== "md") return;
       menu.addItem((item) =>
         item
-          .setTitle("Rename note title")
+          .setTitle("Rename note title…")
           .setIcon("pencil")
           .onClick(() => this.openRetitleModal(file))
       );
+      // Obsidian's menu API has no "insert before" for core items, so nudge our
+      // freshly-added item to sit just above the native "Rename…". Guarded: if
+      // the internals ever change, it just stays where addItem put it.
+      try {
+        const items = menu.items;
+        const ours = items.pop();
+        const idx = items.findIndex(
+          (i) => i && i.dom && /^Rename/.test((i.dom.textContent || "").trim())
+        );
+        items.splice(idx >= 0 ? idx : items.length, 0, ours);
+      } catch (e) {
+        /* leave at default position */
+      }
     };
     this.registerEvent(
       this.app.workspace.on("file-menu", (menu, file) =>
