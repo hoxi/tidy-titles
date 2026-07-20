@@ -21,7 +21,7 @@ Pair it with the [Front Matter Title](https://github.com/Snezhig/obsidian-front-
 
 - **Hooks Obsidian's native "New note"** — create a note, type its name, and the filename is slugified and frontmatter is added automatically. Only acts on new, empty notes, so it never clobbers existing content or ordinary renames.
 - **`New note from title` command** — a modal prompt with a live slug preview. Bind it to `Ctrl+N` (and clear the core "Create new note" hotkey) in *Settings → Hotkeys* if you'd rather name a note in a modal up front than tidy the inline name afterwards. Also respects the *New note folder* setting below.
-- **`Rename note title` command** — the way to *change* a note's title: a modal prefilled with the current `title:` lets you edit it, then updates the frontmatter `title`/`aliases` **and** re-slugifies the filename to match. Existing aliases are preserved, not overwritten.
+- **`Rename note title` command** — the way to *change* a note's title: a modal prefilled with the current `title:` lets you edit it, then updates the frontmatter `title`/`aliases` **and** re-slugifies the filename to match. Also available by **right-clicking a note** in the file explorer, on a tab, or in the editor, and bindable to a hotkey via *Settings → Hotkeys*. Alias handling on rename is configurable (see *Keep previous aliases on rename* below).
 - **`Rename current note to slug of its title` command** — re-slugifies an existing note from its `title:` frontmatter (or its current filename), without changing the title.
 - **`Rename current note's folder to a slug` command** — tidies imported or oddly-named folders.
 - **Backlink-safe** — renames use Obsidian's `fileManager.renameFile`, so links to the note are updated automatically.
@@ -39,6 +39,7 @@ The transform is a configurable regex replace (Settings → Tidy Titles):
 | Replacement | `-` | string each match becomes |
 | Trim character | `-` | strip this char from the start/end of the result |
 | Add aliases | on | also write the title to the `aliases` list |
+| Keep previous aliases on rename | on | on rename, keep earlier titles as aliases (link-safe); off replaces them with just the new title |
 | New note folder | _(blank)_ | target folder for the `New note from title` command (blank = vault root) |
 
 The defaults produce a kebab-case slug: `This is my Node` → `this-is-my-node`.
