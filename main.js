@@ -30,20 +30,11 @@ module.exports = class TidyTitles extends Plugin {
     await this.loadSettings();
     this.addSettingTab(new TidyTitlesSettingTab(this.app, this));
 
-    // freshly created empty notes awaiting their first naming; and renames we trigger ourselves
-    this.pending = new Set();
-    this.skipRename = new Set();
-
-    // Register vault hooks only after layout is ready, so we don't fire on the
-    // bulk "create" events emitted while the vault loads at startup.
+    // Register the create hook only after layout is ready, so we don't fire on
+    // the bulk "create" events emitted while the vault loads at startup.
     this.app.workspace.onLayoutReady(() => {
       this.registerEvent(
         this.app.vault.on("create", (file) => this.onCreate(file))
-      );
-      this.registerEvent(
-        this.app.vault.on("rename", (file, oldPath) =>
-          this.onRename(file, oldPath)
-        )
       );
     });
 
@@ -61,6 +52,29 @@ module.exports = class TidyTitles extends Plugin {
         const file = this.app.workspace.getActiveFile();
         if (!file) return false;
         if (!checking) this.renameCurrentNote(file);
+        return true;
+      },
+    });
+
+    this.addCommand({
+      id: "rename-note-title",
+      name: "Rename note title",
+      checkCallback: (checking) => {
+        const file = this.app.workspace.getActiveFile();
+        if (!file || !(file instanceof TFile) || file.extension !== "md")
+          return false;
+        if (!checking) {
+          const cache = this.app.metadataCache.getFileCache(file);
+          const current =
+            (cache && cache.frontmatter && cache.frontmatter.title) ||
+            file.basename;
+          new TitleModal(
+            this.app,
+            this,
+            (title) => this.retitleNote(file, title),
+            { initial: String(current), heading: "Rename note title", cta: "Rename" }
+          ).open();
+        }
         return true;
       },
     });
@@ -100,27 +114,24 @@ module.exports = class TidyTitles extends Plugin {
   }
 
   // ---- native "New note" hook ----
-  // Obsidian creates "Untitled.md" then lets you type the name (a rename). We
-  // remember the new empty note here, then act when it is first named.
+  // Obsidian's "New note" action creates an empty "Untitled.md". We catch that
+  // and pop the same title modal the commands use, so every note-creation path
+  // shares one flow. Gating on the default name avoids firing on notes created
+  // programmatically (templates, sync, other plugins), which arrive named.
   onCreate(file) {
     if (!this.settings.hookNewNote) return;
     if (!(file instanceof TFile) || file.extension !== "md") return;
-    this.pending.add(file.path);
+    if (!/^Untitled( \d+)?$/.test(file.basename)) return;
+    // Defer so Obsidian finishes opening/focusing the new note first; the modal
+    // then takes focus.
+    window.setTimeout(() => this.promptNewNote(file), 0);
   }
 
-  async onRename(file, oldPath) {
-    // ignore the rename we trigger ourselves below
-    if (this.skipRename.has(file.path)) {
-      this.skipRename.delete(file.path);
-      return;
-    }
-    const wasPending = this.pending.delete(oldPath);
-    if (!this.settings.hookNewNote || !wasPending) return;
-    if (!(file instanceof TFile) || file.extension !== "md") return;
-
-    // Only treat as a brand-new note if it's still empty — this is the "New
-    // note → type a name" flow, and it avoids clobbering content or ordinary
-    // manual renames of existing notes.
+  async promptNewNote(file) {
+    // Bail if it's no longer a fresh, untouched "Untitled": gone, already has
+    // content, or was named inline before the modal opened.
+    if (!(file instanceof TFile)) return;
+    if (!/^Untitled( \d+)?$/.test(file.basename)) return;
     let content = "";
     try {
       content = await this.app.vault.read(file);
@@ -129,20 +140,10 @@ module.exports = class TidyTitles extends Plugin {
     }
     if (content.trim() !== "") return;
 
-    const title = file.basename; // the name the user just typed
-    await this.app.fileManager.processFrontMatter(file, (fm) => {
-      fm.title = title;
-      if (this.settings.addAliases) fm.aliases = [title];
-    });
-
-    const slug = this.slugify(title);
-    const parent =
-      file.parent && !file.parent.isRoot() ? file.parent.path : "";
-    const target = this.uniqueNotePath(parent, slug, file.path);
-    if (target !== file.path) {
-      this.skipRename.add(target);
-      await this.app.fileManager.renameFile(file, target);
-    }
+    new TitleModal(this.app, this, (title) => this.retitleNote(file, title), {
+      heading: "New note title",
+      cta: "Create",
+    }).open();
   }
 
   // returns a vault path "<folder>/<slug>.md" that doesn't collide (ignorePath is allowed to match)
@@ -150,9 +151,10 @@ module.exports = class TidyTitles extends Plugin {
     const base = folder ? `${folder}/${slug}` : slug;
     let candidate = normalizePath(`${base}.md`);
     let i = 2;
-    while (true) {
-      const existing = this.app.vault.getAbstractFileByPath(candidate);
-      if (!existing || candidate === ignorePath) break;
+    while (
+      this.app.vault.getAbstractFileByPath(candidate) &&
+      candidate !== ignorePath
+    ) {
       candidate = normalizePath(`${base}-${i}.md`);
       i++;
     }
@@ -195,6 +197,31 @@ module.exports = class TidyTitles extends Plugin {
     new Notice(`Tidy Titles: renamed → ${path}`);
   }
 
+  // set a new human title on an existing note: write frontmatter and re-slugify the filename
+  async retitleNote(file, title) {
+    await this.app.fileManager.processFrontMatter(file, (fm) => {
+      fm.title = title;
+      if (this.settings.addAliases) {
+        const prev = Array.isArray(fm.aliases)
+          ? fm.aliases
+          : fm.aliases
+          ? [fm.aliases]
+          : [];
+        if (!prev.includes(title)) prev.unshift(title);
+        fm.aliases = prev;
+      }
+    });
+
+    const slug = this.slugify(title);
+    const parent =
+      file.parent && !file.parent.isRoot() ? file.parent.path : "";
+    const target = this.uniqueNotePath(parent, slug, file.path);
+    if (target !== file.path) {
+      await this.app.fileManager.renameFile(file, target);
+      new Notice(`Tidy Titles: renamed → ${target}`);
+    }
+  }
+
   async renameFolder(folder) {
     const slug = this.slugify(folder.name);
     const parentPath =
@@ -228,20 +255,23 @@ module.exports = class TidyTitles extends Plugin {
 
 // ---- title prompt with live preview ----
 class TitleModal extends Modal {
-  constructor(app, plugin, onSubmit) {
+  constructor(app, plugin, onSubmit, opts = {}) {
     super(app);
     this.plugin = plugin;
     this.onSubmit = onSubmit;
-    this.value = "";
+    this.value = opts.initial || "";
+    this.heading = opts.heading || "New note title";
+    this.cta = opts.cta || "Create";
   }
 
   onOpen() {
     const { contentEl } = this;
-    contentEl.createEl("h3", { text: "New note title" });
+    contentEl.createEl("h3", { text: this.heading });
 
     const input = contentEl.createEl("input", { type: "text" });
     input.style.width = "100%";
     input.placeholder = "e.g. This is my Node";
+    input.value = this.value;
 
     const preview = contentEl.createEl("div");
     preview.style.marginTop = "0.5em";
@@ -261,11 +291,15 @@ class TitleModal extends Modal {
       }
     });
 
-    const btn = contentEl.createEl("button", { text: "Create" });
+    const btn = contentEl.createEl("button", { text: this.cta });
     btn.style.marginTop = "0.75em";
     btn.addEventListener("click", () => this.submit());
 
-    window.setTimeout(() => input.focus(), 0);
+    window.setTimeout(() => {
+      input.focus();
+      input.select();
+      update();
+    }, 0);
   }
 
   submit() {
@@ -297,7 +331,7 @@ class TidyTitlesSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Hook Obsidian's \"New note\"")
       .setDesc(
-        "When you create a note and type its name, slugify the filename and add the title/aliases frontmatter automatically. Only applies to new, empty notes."
+        "When you create a note with Obsidian's \"New note\", pop the title modal (with slug preview) instead of the inline name box, then set the frontmatter and slugify the filename. Only fires on fresh, empty \"Untitled\" notes."
       )
       .addToggle((t) =>
         t.setValue(this.plugin.settings.hookNewNote).onChange(async (v) => {

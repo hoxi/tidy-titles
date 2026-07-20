@@ -19,9 +19,10 @@ Pair it with the [Front Matter Title](https://github.com/Snezhig/obsidian-front-
 
 ## Features
 
-- **Hooks Obsidian's native "New note"** — create a note, type its name, and the filename is slugified and frontmatter is added automatically. Only acts on new, empty notes, so it never clobbers existing content or ordinary renames.
-- **`New note from title` command** — a prompt with a live slug preview, if you prefer an explicit modal over the inline rename flow.
-- **`Rename current note to slug of its title` command** — re-slugifies an existing note from its `title:` frontmatter (or its current filename).
+- **Hooks Obsidian's native "New note"** — creating a note pops the title modal (with live slug preview) instead of the inline name box; on submit it slugifies the filename and adds frontmatter. Only triggers on fresh, empty `Untitled` notes, so it won't hijack notes created by templates, sync, or other plugins.
+- **`New note from title` command** — the same title prompt bound to a command, handy for a hotkey or for creating into a fixed folder (see *New note folder* below).
+- **`Rename note title` command** — the way to *change* a note's title: a modal prefilled with the current `title:` lets you edit it, then updates the frontmatter `title`/`aliases` **and** re-slugifies the filename to match. Existing aliases are preserved, not overwritten.
+- **`Rename current note to slug of its title` command** — re-slugifies an existing note from its `title:` frontmatter (or its current filename), without changing the title.
 - **`Rename current note's folder to a slug` command** — tidies imported or oddly-named folders.
 - **Backlink-safe** — renames use Obsidian's `fileManager.renameFile`, so links to the note are updated automatically.
 
@@ -31,7 +32,7 @@ The transform is a configurable regex replace (Settings → Tidy Titles):
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Hook Obsidian's "New note" | on | intercept native new-note creation |
+| Hook Obsidian's "New note" | on | pop the title modal on native new-note creation |
 | Lowercase | on | lowercase the title before applying the pattern |
 | Pattern | `\s+` | regex of characters to replace |
 | Flags | `g` | regex flags |
