@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "minAppVersion": "1.4.0",
   "description": "Create a note from a typed title: slugify the filename (configurable regex, kebab by default) and store the original title in frontmatter. Also renames the current note or folder to a slug on demand.",
-  "author": "Magnus",
+  "author": "Magnus Wållberg",
   "authorUrl": "https://github.com/hoxi",
   "isDesktopOnly": false
 }

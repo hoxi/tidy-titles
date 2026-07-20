@@ -10,7 +10,7 @@
     "obsidian",
     "plugin"
   ],
-  "author": "Magnus",
+  "author": "Magnus Wållberg",
   "license": "MIT",
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^7.18.0",
